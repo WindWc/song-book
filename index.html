@@ -1912,7 +1912,11 @@ function fitSheet(){
   body.style.height=H+'px'; body.style.columnFill='auto';
   const W=body.clientWidth, maxCols=W<700?2:W<1000?3:W<1500?4:5;
   const lines=[...body.querySelectorAll('.sl')];
-  const fits=nowrap=>body.scrollWidth<=body.clientWidth+1 && body.scrollHeight<=body.clientHeight+1 && (!nowrap || lines.every(l=>l.scrollWidth<=l.clientWidth+1));
+  // Safari lays columns out differently depending on what it measured just before, so it can say "fits" and then spill
+  // the last verse into a hidden column. Start every measurement from a clean layout, and check where the text really lands.
+  const relayout=()=>{ body.style.display='none'; void body.offsetHeight; body.style.display=''; };
+  const inside=()=>{ const r=body.getBoundingClientRect(); return [...body.querySelectorAll('h3,.sl,.sn')].every(e=>{ const q=e.getBoundingClientRect(); return q.left<r.right-2 && q.bottom<=r.bottom+2; }); };
+  const fits=nowrap=>{ relayout(); return body.scrollWidth<=body.clientWidth+1 && body.scrollHeight<=body.clientHeight+1 && inside() && (!nowrap || lines.every(l=>l.scrollWidth<=l.clientWidth+1)); };
   const search=nowrap=>{ body.classList.toggle('nowrap',nowrap); let b=null;
     for(let c=1;c<=maxCols;c++){
       body.style.columnCount=c; let lo=9.5, hi=46, ok=0;
@@ -1923,8 +1927,10 @@ function fitSheet(){
   const whole=search(true), wrapped=search(false);
   const best = whole && (!wrapped || whole.f>=wrapped.f*0.86) ? whole : wrapped;
   body.classList.toggle('nowrap',!!(best&&best.nowrap));
-  if(best){ body.style.columnCount=best.c; body.style.fontSize=best.f.toFixed(2)+'px'; }
-  else { v.classList.add('scrolls'); body.style.columnCount=Math.min(maxCols,3); body.style.fontSize='12px'; }   // too long even at the smallest size: let it scroll
+  let shown=false;
+  if(best){ body.style.columnCount=best.c;                                          // never trust the search alone: step down until every verse is on the page
+    for(let f=Math.floor(best.f*100)/100; f>=9.5 && !shown; f-=0.25){ body.style.fontSize=f.toFixed(2)+'px'; shown=fits(best.nowrap); } }
+  if(!shown){ body.classList.remove('nowrap'); v.classList.add('scrolls'); body.style.columnCount=Math.min(maxCols,3); body.style.fontSize='12px'; }   // too long even at the smallest size: let it scroll
 }
 async function sheetWake(on){ try{ if(on){ if('wakeLock' in navigator) S.sheetWake=await navigator.wakeLock.request('screen'); } else if(S.sheetWake){ S.sheetWake.release(); S.sheetWake=null; } }catch(e){} }
 function moveThumb(){ const on=document.querySelector('.modes [aria-selected="true"]'), t=$('#modeThumb'); if(!on||!t) return; t.style.left=on.offsetLeft+'px'; t.style.width=on.offsetWidth+'px'; }
